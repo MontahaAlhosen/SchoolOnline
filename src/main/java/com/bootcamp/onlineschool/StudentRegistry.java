@@ -53,6 +53,19 @@ public class StudentRegistry {
     public Student findStudentById(String studentId) {
         return studentMap.get(studentId);
     }
+
+    /**
+     * Find a student by email (case-insensitive)
+     */
+    public Student findStudentByEmail(String email) {
+        if (email == null || email.trim().isEmpty()) {
+            return null;
+        }
+        return students.stream()
+                .filter(s -> s.getEmail() != null && s.getEmail().equalsIgnoreCase(email.trim()))
+                .findFirst()
+                .orElse(null);
+    }
     
     /**
      * Find students by name (partial match)
@@ -62,10 +75,43 @@ public class StudentRegistry {
                 .filter(s -> s.getName().toLowerCase().contains(name.toLowerCase()))
                 .collect(Collectors.toList());
     }
+
+    /**
+     * Find students within a GPA range (inclusive boundaries)
+     */
+    public List<Student> findStudentsByGpaRange(double min, double max) {
+        if (min > max) {
+            throw new IllegalArgumentException("Min GPA cannot be greater than Max GPA");
+        }
+        return students.stream()
+                .filter(s -> s.getGpa() >= min && s.getGpa() <= max)
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * Find students by email domain (case-insensitive, exact domain match)
+     */
+    public List<Student> findStudentsByEmailDomain(String domain) {
+        if (domain == null || domain.trim().isEmpty()) {
+            return Collections.emptyList();
+        }
+        String targetDomain = "@" + domain.trim().toLowerCase(Locale.ROOT);
+        return students.stream()
+                .filter(s -> s.getEmail() != null && s.getEmail().toLowerCase(Locale.ROOT).endsWith(targetDomain))
+                .collect(Collectors.toList());
+    }
     
     /**
-     * Get all students sorted by name
+     * Get all students sorted using a custom comparator without altering original list order
      */
+    public List<Student> getAllStudentsSorted(Comparator<Student> comparator) {
+        if (comparator == null) {
+            throw new IllegalArgumentException("Comparator cannot be null");
+        }
+        return students.stream()
+                .sorted(comparator)
+                .collect(Collectors.toList());
+    }
     public List<Student> getAllStudentsSortedByName() {
         return students.stream()
                 .sorted(Comparator.comparing(Student::getName))
@@ -87,6 +133,84 @@ public class StudentRegistry {
     public List<Student> getStudentsWithHighGpa(double threshold) {
         return students.stream()
                 .filter(s -> s.getGpa() >= threshold)
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * Get GPA distribution map with categories A, B, C, D, F (ensuring all 5 categories appear)
+     */
+    public Map<String, Integer> getGpaDistribution() {
+        Map<String, Integer> distribution = new LinkedHashMap<>();
+        distribution.put("A", 0);
+        distribution.put("B", 0);
+        distribution.put("C", 0);
+        distribution.put("D", 0);
+        distribution.put("F", 0);
+
+        Map<String, Long> counted = students.stream()
+                .collect(Collectors.groupingBy(s -> getGpaCategory(s.getGpa()), Collectors.counting()));
+
+        counted.forEach((k, v) -> distribution.put(k, v.intValue()));
+
+        return distribution;
+    }
+
+    private String getGpaCategory(double gpa) {
+        if (gpa >= 3.7 && gpa <= 4.0) {
+            return "A";
+        } else if (gpa >= 2.7 && gpa < 3.7) {
+            return "B";
+        } else if (gpa >= 1.7 && gpa < 2.7) {
+            return "C";
+        } else if (gpa >= 1.0 && gpa < 1.7) {
+            return "D";
+        } else {
+            return "F";
+        }
+    }
+
+    /**
+     * Get top N students by GPA descending, then name ascending
+     */
+    public List<Student> getTopStudents(int n) {
+        if (n <= 0 || students.isEmpty()) {
+            return Collections.emptyList();
+        }
+        return students.stream()
+                .sorted(Comparator.comparingDouble(Student::getGpa).reversed()
+                        .thenComparing(Student::getName, String.CASE_INSENSITIVE_ORDER))
+                .limit(n)
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * Get students above given percentile (0-100) using nearest-rank method
+     */
+    public List<Student> getStudentsByGpaPercentile(double percentile) {
+        if (percentile < 0.0 || percentile > 100.0) {
+            throw new IllegalArgumentException("Percentile must be between 0.0 and 100.0");
+        }
+        if (students.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        List<Student> sortedStudents = students.stream()
+                .sorted(Comparator.comparingDouble(Student::getGpa))
+                .collect(Collectors.toList());
+
+        int n = sortedStudents.size();
+        int index = (int) Math.ceil((percentile / 100.0) * n) - 1;
+        if (index < 0) {
+            index = 0;
+        }
+        if (index >= n) {
+            index = n - 1;
+        }
+
+        double cutoffGpa = sortedStudents.get(index).getGpa();
+
+        return sortedStudents.stream()
+                .filter(s -> s.getGpa() >= cutoffGpa)
                 .collect(Collectors.toList());
     }
     
